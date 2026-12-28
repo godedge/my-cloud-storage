@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#10182f">
+<title>龙娘守护云端 · 小游戏</title>
+<style>
+:root{color-scheme:dark;--ink:#f7f3ff;--muted:#b9bdd8;--pink:#ff9bc8;--gold:#ffe28a}
+*{box-sizing:border-box}html,body{margin:0;min-height:100%;background:#0c1227;color:var(--ink);font-family:ui-rounded,"PingFang SC","Microsoft YaHei",system-ui,sans-serif}
+body{display:grid;place-items:center;padding:16px;overflow:hidden}
+.shell{width:min(100%,520px);position:relative}
+.top{display:flex;align-items:center;justify-content:space-between;margin:0 2px 10px;gap:10px}
+.brand{font-weight:900;letter-spacing:.04em;font-size:clamp(17px,4vw,21px)}.brand span{color:var(--pink)}
+.pill{font-size:12px;color:#d5d8f2;border:1px solid #ffffff22;background:#ffffff0b;padding:6px 10px;border-radius:99px}
+.stage{position:relative;border:1px solid #ffffff25;border-radius:24px;overflow:hidden;box-shadow:0 24px 80px #0008;background:#111b39}
+canvas{display:block;width:100%;height:min(72vh,720px);min-height:480px;touch-action:none}
+.hud{position:absolute;inset:12px 12px auto;display:flex;justify-content:space-between;pointer-events:none;gap:8px}
+.stat{background:#0b1234aa;border:1px solid #ffffff20;backdrop-filter:blur(8px);padding:8px 11px;border-radius:14px;min-width:74px}
+.stat small{display:block;color:#b9c5eb;font-size:10px}.stat b{font-size:18px;font-variant-numeric:tabular-nums}
+.overlay{position:absolute;inset:0;display:grid;place-items:center;padding:22px;background:linear-gradient(#10183255,#101832bb);text-align:center}
+.panel{width:min(100%,360px);padding:24px 20px;border:1px solid #ffffff2c;border-radius:24px;background:#111a38eF;box-shadow:0 18px 60px #0008}
+.mascot{font-size:58px;filter:drop-shadow(0 8px 16px #ff8ac755);margin-bottom:4px}
+h1{font-size:26px;margin:4px 0 8px}p{color:#c6cbea;line-height:1.65;font-size:14px;margin:8px 0 18px}
+button{border:0;border-radius:14px;padding:12px 20px;background:linear-gradient(135deg,#ff9bc8,#ffca9b);color:#32152d;font-size:15px;font-weight:900;cursor:pointer;box-shadow:0 8px 24px #ff9bc833}
+button:active{transform:translateY(1px)}.sub{display:block;margin-top:12px;color:#9da8d2;font-size:11px}
+.controls{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:10px 3px 0;color:#aeb8dd;font-size:12px}
+.controls button{padding:7px 11px;font-size:12px;background:#ffffff12;color:#eef0ff;border:1px solid #ffffff24;box-shadow:none}
+.hidden{display:none!important}
+@media(max-height:700px){body{padding:8px}.top{margin-bottom:6px}canvas{height:68vh;min-height:400px}.controls{margin-top:6px}}
+</style>
+</head>
+<body>
+<main class="shell">
+  <div class="top"><div class="brand">🐉 <span>龙娘</span>守护云端</div><div class="pill">一个小小的浏览器游戏</div></div>
+  <section class="stage">
+    <canvas id="game" aria-label="龙娘守护云端游戏画面"></canvas>
+    <div class="hud">
+      <div class="stat"><small>收集云朵</small><b id="score">0</b></div>
+      <div class="stat"><small>剩余时间</small><b id="time">60</b></div>
+      <div class="stat"><small>爱心</small><b id="lives">♥ ♥ ♥</b></div>
+    </div>
+    <div class="overlay" id="start">
+      <div class="panel"><div class="mascot">🐲</div><h1>龙娘守护云端</h1>
+        <p>云端的记忆碎片散落啦！<br>帮龙娘收集 <b style="color:#ffe28a">金色云朵</b>，躲开紫黑色的数据小怪。<br>蓝色星星可以获得护盾。</p>
+        <button id="play">开始冒险</button><span class="sub">电脑：方向键 / WASD　手机：手指拖动</span>
+      </div>
+    </div>
+    <div class="overlay hidden" id="end">
+      <div class="panel"><div class="mascot" id="endIcon">✨</div><h1 id="endTitle">冒险结束</h1>
+        <p id="endText">你收集到了许多记忆。</p><button id="again">再玩一次</button><span class="sub" id="bestLine"></span>
+      </div>
+    </div>
+    <div class="overlay hidden" id="pause">
+      <div class="panel"><div class="mascot">⏸️</div><h1>稍作休息</h1><p>云朵们会等你的。</p><button id="resume">继续冒险</button></div>
+    </div>
+  </section>
+  <div class="controls"><span>✦ 金云 +10　星星：护盾　碰到小怪会失去爱心</span><button id="pauseBtn">暂停</button></div>
+</main>
+<script>
+(()=>{
+const canvas=document.getElementById('game'),ctx=canvas.getContext('2d');
+const $=id=>document.getElementById(id);
+let W=360,H=600,dpr=1,last=0,raf=0,state='menu',score=0,lives=3,left=60,spawn=0,items=[],particles=[],stars=[],keys={},player,shield=0,combo=0,comboTimer=0,best=0;
+try{best=Number(localStorage.getItem('dragonCloudBest')||0)}catch(_){}
+const rand=(a,b)=>a+Math.random()*(b-a),clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+function resize(){const r=canvas.getBoundingClientRect();dpr=Math.min(devicePixelRatio||1,2);W=r.width;H=r.height;canvas.width=Math.round(W*dpr);canvas.height=Math.round(H*dpr);ctx.setTransform(dpr,0,0,dpr,0,0);if(player){player.x=clamp(player.x,24,W-24);player.y=clamp(player.y,80,H-35)}stars=Array.from({length:65},()=>({x:Math.random()*W,y:Math.random()*H,z:rand(.5,2),a:rand(.2,.8)}))}
+new ResizeObserver(resize).observe(canvas);
+function reset(){score=0;lives=3;left=60;spawn=0;items=[];particles=[];shield=0;combo=0;comboTimer=0;player={x:W/2,y:H*.78,r:19,speed:290,tx:W/2,ty:H*.78};updateHud()}
+function updateHud(){$('score').textContent=score;$('time').textContent=Math.ceil(left);$('lives').textContent='♥ '.repeat(lives).trim()||'♡'}
+function start(){reset();state='play';$('start').classList.add('hidden');$('end').classList.add('hidden');$('pause').classList.add('hidden');$('pauseBtn').textContent='暂停';last=performance.now();cancelAnimationFrame(raf);raf=requestAnimationFrame(loop)}
+function pause(){if(state==='play'){state='pause';$('pause').classList.remove('hidden');$('pauseBtn').textContent='继续'}else if(state==='pause'){state='play';$('pause').classList.add('hidden');$('pauseBtn').textContent='暂停';last=performance.now();raf=requestAnimationFrame(loop)}}
+function finish(){state='end';let won=score>=250;let old=best;best=Math.max(best,score);try{localStorage.setItem('dragonCloudBest',best)}catch(_){}$('endIcon').textContent=won?'👑':'💗';$('endTitle').textContent=won?'云端守护成功！':'冒险结束啦';$('endText').innerHTML='你收集了 <b style="color:#ffe28a">'+score+'</b> 朵云。'+(score>old?'\n刷新了自己的纪录！':'')+'<br>龙娘给你一个大大的拥抱！';$('bestLine').textContent='本地最高纪录：'+best;$('end').classList.remove('hidden');$('pauseBtn').textContent='暂停'}
+function burst(x,y,color,n=10){for(let i=0;i<n;i++){let a=rand(0,Math.PI*2),s=rand(35,170);particles.push({x,y,vx:Math.cos(a)*s,vy:Math.sin(a)*s,life:rand(.35,.8),max:.8,color,size:rand(2,5)})}}
+function spawnItem(){let roll=Math.random(),type=roll<.68?'cloud':roll<.9?'glitch':'star';items.push({x:rand(25,W-25),y:-25,r:type==='cloud'?13:12,type,vy:rand(100,175)+(60-left)*.65,phase:rand(0,7)})}
+function roundedRect(x,y,w,h,r){ctx.beginPath();ctx.roundRect(x,y,w,h,r)}
+function drawBackground(t){let g=ctx.createLinearGradient(0,0,0,H);g.addColorStop(0,'#111b3e');g.addColorStop(.55,'#25315b');g.addColorStop(1,'#573c75');ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+for(const s of stars){ctx.globalAlpha=s.a*(.65+.35*Math.sin(t*.001+s.x));ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(s.x,s.y,s.z,0,Math.PI*2);ctx.fill()}ctx.globalAlpha=1;
+for(let i=0;i<4;i++){let x=((i*137+t*.009*(i%2?1:-1))%(W+150))-70,y=H*(.18+i*.19);drawCloud(x,y,.65+i*.15,'#ffffff0c')}
+}
+function drawCloud(x,y,s,color){ctx.save();ctx.translate(x,y);ctx.scale(s,s);ctx.fillStyle=color;ctx.beginPath();ctx.arc(-22,3,15,0,Math.PI*2);ctx.arc(-7,-7,20,0,Math.PI*2);ctx.arc(13,-3,17,0,Math.PI*2);ctx.arc(27,5,12,0,Math.PI*2);ctx.fill();ctx.restore()}
+function drawDragon(x,y,t){ctx.save();ctx.translate(x,y);let bob=Math.sin(t*.006)*3;ctx.translate(0,bob);
+ctx.shadowColor='#ff9bc8';ctx.shadowBlur=18;
+ctx.fillStyle='#e98dbb';ctx.beginPath();ctx.ellipse(-18,-4,13,8,-.45,0,Math.PI*2);ctx.fill();ctx.beginPath();ctx.ellipse(18,-4,13,8,.45,0,Math.PI*2);ctx.fill();
+ctx.shadowBlur=0;ctx.fillStyle='#9c8be8';ctx.beginPath();ctx.moveTo(-11,-15);ctx.lineTo(-16,-30);ctx.lineTo(-2,-21);ctx.fill();ctx.beginPath();ctx.moveTo(11,-15);ctx.lineTo(16,-30);ctx.lineTo(2,-21);ctx.fill();
+ctx.fillStyle='#f5b1d1';ctx.beginPath();ctx.ellipse(0,0,19,21,0,0,Math.PI*2);ctx.fill();ctx.fillStyle='#ffe4f1';ctx.beginPath();ctx.ellipse(0,8,12,10,0,0,Math.PI*2);ctx.fill();
+ctx.fillStyle='#46335e';ctx.beginPath();ctx.ellipse(-7,-3,2.4,4,0,0,Math.PI*2);ctx.ellipse(7,-3,2.4,4,0,0,Math.PI*2);ctx.fill();
+ctx.fillStyle='#ff7cae';ctx.beginPath();ctx.arc(-12,5,3,0,Math.PI*2);ctx.arc(12,5,3,0,Math.PI*2);ctx.fill();
+ctx.strokeStyle='#9a507e';ctx.lineWidth=1.5;ctx.beginPath();ctx.arc(0,8,4,.15,Math.PI-.15);ctx.stroke();
+if(shield>0){ctx.strokeStyle='#8de7ff';ctx.lineWidth=2.5;ctx.globalAlpha=.55+.3*Math.sin(t*.01);ctx.beginPath();ctx.arc(0,0,29,0,Math.PI*2);ctx.stroke();ctx.globalAlpha=1}
+ctx.restore()}
+function drawItem(o,t){ctx.save();ctx.translate(o.x,o.y);ctx.rotate(Math.sin(t*.003+o.phase)*.15);
+if(o.type==='cloud'){ctx.shadowColor='#ffe28a';ctx.shadowBlur=15;drawCloud(0,0,.55,'#ffe28a');ctx.fillStyle='#fff4bf';ctx.font='bold 10px sans-serif';ctx.textAlign='center';ctx.fillText('+',0,4)}
+else if(o.type==='glitch'){ctx.shadowColor='#bd72ff';ctx.shadowBlur=14;ctx.fillStyle='#5b3b89';ctx.beginPath();ctx.moveTo(0,-15);ctx.lineTo(13,-4);ctx.lineTo(8,13);ctx.lineTo(-9,13);ctx.lineTo(-14,-4);ctx.closePath();ctx.fill();ctx.strokeStyle='#d7a4ff';ctx.lineWidth=2;ctx.stroke();ctx.fillStyle='#fff';ctx.fillRect(-5,-3,3,3);ctx.fillRect(3,-3,3,3)}
+else{ctx.shadowColor='#8de7ff';ctx.shadowBlur=17;ctx.fillStyle='#8de7ff';ctx.font='24px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText('✦',0,0)}
+ctx.restore()}
+function loop(now){if(state!=='play')return;let dt=Math.min((now-last)/1000,.033);last=now;left-=dt;if(left<=0){left=0;updateHud();draw(now);finish();return}
+let dx=(keys.ArrowRight||keys.d?1:0)-(keys.ArrowLeft||keys.a?1:0),dy=(keys.ArrowDown||keys.s?1:0)-(keys.ArrowUp||keys.w?1:0);
+if(dx||dy){let len=Math.hypot(dx,dy)||1;player.x+=dx/len*player.speed*dt;player.y+=dy/len*player.speed*dt}else{player.x+=(player.tx-player.x)*Math.min(1,dt*8);player.y+=(player.ty-player.y)*Math.min(1,dt*8)}
+player.x=clamp(player.x,22,W-22);player.y=clamp(player.y,70,H-25);
+spawn-=dt;if(spawn<=0){spawnItem();spawn=rand(.48,.78)*Math.max(.55,1-left/100)}
+shield=Math.max(0,shield-dt);comboTimer-=dt;if(comboTimer<=0)combo=0;
+for(let i=items.length-1;i>=0;i--){let o=items[i];o.y+=o.vy*dt;o.x+=Math.sin(now*.0015+o.phase)*22*dt;if(Math.hypot(o.x-player.x,o.y-player.y)<o.r+player.r){if(o.type==='cloud'){combo++;comboTimer=1.5;let gain=10+Math.min(combo-1,5)*2;score+=gain;burst(o.x,o.y,'#ffe28a',9)}else if(o.type==='star'){shield=5;burst(o.x,o.y,'#8de7ff',14)}else if(shield<=0){lives--;burst(player.x,player.y,'#d49aff',15);if(lives<=0){items.splice(i,1);updateHud();draw(now);finish();return}}else{burst(o.x,o.y,'#8de7ff',8)}items.splice(i,1);updateHud()}else if(o.y>H+30)items.splice(i,1)}
+for(let i=particles.length-1;i>=0;i--){let p=particles[i];p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=100*dt;p.life-=dt;if(p.life<=0)particles.splice(i,1)}
+updateHud();draw(now);raf=requestAnimationFrame(loop)}
+function draw(t){drawBackground(t);for(const o of items)drawItem(o,t);for(const p of particles){ctx.globalAlpha=Math.max(0,p.life/p.max);ctx.fillStyle=p.color;ctx.beginPath();ctx.arc(p.x,p.y,p.size,0,Math.PI*2);ctx.fill()}ctx.globalAlpha=1;if(player)drawDragon(player.x,player.y,t);if(state==='play'&&combo>1){ctx.fillStyle='#fff0a8';ctx.font='bold 14px sans-serif';ctx.textAlign='center';ctx.fillText('连收 '+combo+' 连！',player.x,player.y-38)}}
+function pointer(e){if(!player||state!=='play')return;const r=canvas.getBoundingClientRect();player.tx=clamp(e.clientX-r.left,20,W-20);player.ty=clamp(e.clientY-r.top,65,H-20)}
+canvas.addEventListener('pointerdown',e=>{canvas.setPointerCapture?.(e.pointerId);pointer(e)});canvas.addEventListener('pointermove',e=>{if(e.buttons||e.pointerType==='touch')pointer(e)});
+addEventListener('keydown',e=>{let k=e.key.toLowerCase();if(['arrowup','arrowdown','arrowleft','arrowright',' '].includes(k))e.preventDefault();keys[e.key]=true;keys[k]=true;if(k==='escape'||k==='p'){if(state==='play'||state==='pause')pause()}});
+addEventListener('keyup',e=>{keys[e.key]=false;keys[e.key.toLowerCase()]=false});
+$('play').onclick=start;$('again').onclick=start;$('pauseBtn').onclick=pause;$('resume').onclick=pause;
+resize();reset();draw(0);
+})();
+</script>
+</body>
+</html>
